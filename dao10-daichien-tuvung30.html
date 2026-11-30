@@ -4496,76 +4496,18 @@ function jumpToQ(qi){
 document.getElementById('kai-tabs').addEventListener('click',e=>{
   const t=e.target.closest('.tab');if(!t)return;
   document.querySelectorAll('#kai-tabs .tab').forEach(x=>x.classList.remove('on'));
-  t.classList.add('on');selKai=t.dataset.v;
-// ── RESUME ON LOAD ──────────────────────────────────
-(function initApp(){
-  if(hasSavedState()){
-    const st = getSavedInfo();
-    const kai = st.selKai||'all';
-    const mon = st.selMon||'all';
-    const qNum = (st.poolIds||[]).length;
-    const at = (st.idx||0)+1;
-    const rev = st.reviewMode ? ' (復習モード)' : '';
-    
-    // Show modal
-    const modal = document.createElement('div');
-    modal.className = 'modal-bg';
-    modal.innerHTML = `
-      <div class="modal">
-        <h2>📌 前回の続きがあります</h2>
-        <p>回：${kai==='all'?'全回':kai+'回'}　問題：${mon==='all'?'全問題':mon}${rev}<br>
-        <strong>${at} / ${qNum} 問目</strong> で中断していました</p>
-        <div class="row">
-          <button class="btn btn-pri" onclick="resumeSession()">▶ 続きからやる</button>
-          <button class="btn btn-sec" onclick="freshStart()">🔄 最初から</button>
-        </div>
-      </div>`;
-    document.body.appendChild(modal);
-    
-    window.resumeSession = function(){
-      modal.remove();
-      try{
-        const st2 = JSON.parse(localStorage.getItem(LS_STATE)||'{}');
-        selKai = st2.selKai||'all';
-        selMon = st2.selMon||'all';
-        reviewMode = st2.reviewMode||false;
-        // Restore pool
-        pool = (st2.poolIds||[]).map(i=>Q[i]).filter(Boolean);
-        wrongList = (st2.wrongIds||[]).map(i=>Q[i]).filter(Boolean);
-        // Merge lại vào persist phòng trường hợp chưa được flush
-        wrongList.forEach(q=>addToPersistWrong(q));
-        ok = st2.ok||0; ng = st2.ng||0;
-        idx = Math.min(st2.idx||0, pool.length-1);
-        answered = false;
-        // Sync UI tabs
-        document.querySelectorAll('#kai-tabs .tab').forEach(t=>{
-          t.classList.toggle('on', t.dataset.v===selKai);
-        });
-        document.querySelectorAll('#mondai-tabs .tab').forEach(t=>{
-          t.classList.toggle('on', t.dataset.v===selMon);
-        });
-        updStats(); render();
-      }catch(e){ restart(); }
-    };
-    window.freshStart = function(){
-      modal.remove();
-      clearSavedState();
-      restart();
-    };
-    updateFab();
-  } else {
-    restart();
-  }
-  updateFab();
-})();
+  t.classList.add('on');selKai=t.dataset.v;restart();
 });
 document.getElementById('mondai-tabs').addEventListener('click',e=>{
   const t=e.target.closest('.tab');if(!t)return;
   document.querySelectorAll('#mondai-tabs .tab').forEach(x=>x.classList.remove('on'));
   t.classList.add('on');selMon=t.dataset.v;restart();
 });
+// Tiến trình từng phần (回 × 問題) do tien-trinh.js lưu và hỏi ▶ Làm tiếp / ↺ Làm lại
 restart();
+try{ updateFab(); }catch(e){}
 </script>
+<script src="tien-trinh.js?v=20261130a" defer></script>
 <script src="but-ve.js" defer></script>
 <script src="tim-kiem.js?v=20261125a" defer></script>
 </body>
