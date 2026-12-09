@@ -58,6 +58,16 @@
     createEventCode: async (code, reward) => {
       await setDoc(doc(db, 'event_codes', code), { ...reward, createdAt: Date.now() });
     },
+    // Danh sách email được cấp quyền đăng nhập (admin thêm/bớt trong Bảng Admin).
+    // Để trong collection event_codes vì admin đã ghi được vào đó (luật Firestore hiện có).
+    // Mã đổi quà luôn viết HOA nên id chữ thường này không trùng mã nào.
+    fetchAllowlist: async () => {
+      const snap = await getDoc(doc(db, 'event_codes', '_dhtm_allowlist'));
+      return snap.exists() ? (snap.data().emails || []) : [];
+    },
+    saveAllowlist: async (emails) => {
+      await setDoc(doc(db, 'event_codes', '_dhtm_allowlist'), { emails, updatedAt: Date.now() });
+    },
     fetchLeaderboard: async (topN) => {
       try {
         const q = query(collection(db, 'players'), orderBy('profile.level', 'desc'), orderBy('profile.exp', 'desc'), limit(topN || 50));
@@ -216,6 +226,9 @@
         <svg width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3c-1.6 4.7-6.1 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l6-6C34.6 5.1 29.6 3 24 3 12.4 3 3 12.4 3 24s9.4 21 21 21 21-9.4 21-21c0-1.4-.1-2.7-.4-4z"></path><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3.1l6-6C34.6 5.1 29.6 3 24 3c-7.4 0-13.8 4.1-17.7 10.1z"></path><path fill="#4CAF50" d="M24 45c5.5 0 10.4-1.8 14.1-5l-6.5-5.4C29.6 36 27 37 24 37c-5.2 0-9.6-3.2-11.2-7.7l-6.6 5C9.4 40.9 16.1 45 24 45z"></path><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-0.8 2.2-2.2 4.1-4 5.6l6.5 5.4C41.9 36.6 45 30.8 45 24c0-1.4-.1-2.7-.4-3.5z"></path></svg>
         Đăng nhập với Google
       </button>
+      <sc-if value="{{ accessDenied }}" hint-placeholder-val="{{ false }}">
+        <div style="max-width:340px; background:#fff2f0; border:2px solid #e07a6e; border-radius:14px; padding:12px 16px; color:#a12d22; font-weight:700; font-size:13.5px; line-height:1.55;">🔒 {{ accessDenied }}</div>
+      </sc-if>
       <div style="color:rgba(255,255,255,.5); font-size:11px; max-width:280px;">Bằng việc đăng nhập, Hồ Sơ Hải Trình của bạn sẽ được lưu lại để tiếp tục chinh phục bất cứ lúc nào.</div>
     </div>
   </sc-if>
@@ -994,6 +1007,29 @@
                 <div style="color:#1d6b45; font-weight:700; font-size:12.5px;">{{ adminCreateSuccess }}</div>
               </sc-if>
               <button onClick="{{ createEventCode }}" style="background:linear-gradient(180deg,#7fe0a8,#3fae6e); border:none; border-radius:12px; padding:10px; font-family:'Baloo 2',sans-serif; font-weight:700; font-size:14px; color:#fff; cursor:pointer; box-shadow:0 4px 0 #2c8752;">➕ Tạo Mã</button>
+            </div>
+            <div style="width:100%; max-width:360px; display:flex; flex-direction:column; gap:8px; background:rgba(255,255,255,.85); border:2px dashed #8b5e34; border-radius:16px; padding:14px 16px; text-align:left;">
+              <div style="color:#5a3b22; font-weight:800; font-size:12.5px; letter-spacing:.5px;">🔐 QUYỀN ĐĂNG NHẬP</div>
+              <div style="color:#6b4a2c; font-size:12px; line-height:1.5;">Chỉ admin và các email dưới đây được vào Đại Hải Trình.</div>
+              <sc-for list="{{ adminEmailRows }}" as="ae" hint-placeholder-count="2">
+                <div style="display:flex; align-items:center; gap:8px; background:#fff8e8; border:1px solid #e2d3ae; border-radius:10px; padding:7px 10px; font-size:12.5px; font-weight:700; color:#3a2a18;">
+                  <span style="flex:1; min-width:0; overflow-wrap:anywhere;">👑 {{ ae.email }}</span><span style="color:#8b5e34; font-size:11px;">admin</span>
+                </div>
+              </sc-for>
+              <sc-for list="{{ allowEmailRows }}" as="ar" hint-placeholder-count="2">
+                <div style="display:flex; align-items:center; gap:8px; background:#fff; border:1px solid #e2d3ae; border-radius:10px; padding:7px 10px; font-size:12.5px; font-weight:600; color:#3a2a18;">
+                  <span style="flex:1; min-width:0; overflow-wrap:anywhere;">✅ {{ ar.email }}</span>
+                  <button onClick="{{ ar.onRemove }}" title="Bỏ quyền" style="background:#fbe3df; border:1px solid #e07a6e; border-radius:8px; color:#a12d22; font-weight:800; font-size:11px; padding:3px 8px; cursor:pointer;">✕ Bỏ</button>
+                </div>
+              </sc-for>
+              <input value="{{ allowInput }}" onChange="{{ onAllowInputChange }}" placeholder="Email Google cần cấp quyền" type="email" style="width:100%; box-sizing:border-box; padding:10px 12px; border-radius:10px; border:1.5px solid #c9a769; font-size:13px; font-weight:600; color:#3a2a18;"/>
+              <sc-if value="{{ allowErr }}" hint-placeholder-val="{{ false }}">
+                <div style="color:#c93b3b; font-weight:700; font-size:12.5px;">{{ allowErr }}</div>
+              </sc-if>
+              <sc-if value="{{ allowMsg }}" hint-placeholder-val="{{ false }}">
+                <div style="color:#1d6b45; font-weight:700; font-size:12.5px;">{{ allowMsg }}</div>
+              </sc-if>
+              <button onClick="{{ addAllowedEmail }}" style="background:linear-gradient(180deg,#7fc8e0,#3f8fae); border:none; border-radius:12px; padding:10px; font-family:'Baloo 2',sans-serif; font-weight:700; font-size:14px; color:#fff; cursor:pointer; box-shadow:0 4px 0 #2c6a87;">{{ allowBtnLabel }}</button>
             </div>
           </sc-if>
         </sc-if>
@@ -2003,6 +2039,32 @@ const EVENT_CODES = {
 };
 const REWARD_LIST_KEY = { mapFragment:'mapFragments', journalEntry:'journalEntries', sticker:'stickers', avatarFrame:'avatarFrames', shipSkin:'shipSkins', title:'titles', companionBadge:'companionBadges' };
 const ADMIN_EMAILS = ['phuongthuy.jp2016@gmail.com', 'queanh1021994@gmail.com'];
+// Khóa đăng nhập: chỉ admin + email admin cấp quyền (lưu trên Firestore) mới vào được.
+const ALLOWLIST_CACHE_KEY = 'dhtm_allowlist_cache_v1';
+const normEmail = (e) => String(e || '').trim().toLowerCase();
+function loadAllowlistCache() { try { const r = localStorage.getItem(ALLOWLIST_CACHE_KEY); if (r) return JSON.parse(r) || []; } catch (e) {} return []; }
+function saveAllowlistCache(list) { try { localStorage.setItem(ALLOWLIST_CACHE_KEY, JSON.stringify(list || [])); } catch (e) {} }
+function isEmailAllowed(email, allowlist) {
+  const em = normEmail(email);
+  if (!em) return false;
+  return ADMIN_EMAILS.map(normEmail).includes(em) || (allowlist || []).map(normEmail).includes(em);
+}
+// Hỏi Firestore xem email có quyền không. Lỗi mạng/quyền đọc → chỉ admin được vào.
+async function checkLoginAllowed(email) {
+  if (isEmailAllowed(email, [])) {
+    try { saveAllowlistCache(await window.dcSync.fetchAllowlist()); } catch (e) {}
+    return true;
+  }
+  try {
+    const list = await window.dcSync.fetchAllowlist();
+    saveAllowlistCache(list);
+    return isEmailAllowed(email, list);
+  } catch (e) {
+    console.error('[allowlist] không đọc được danh sách quyền', e);
+    return false;
+  }
+}
+const ACCESS_DENIED_MSG = (email) => `Tài khoản ${email || ''} chưa được cấp quyền vào Đại Hải Trình. Nhắn admin để được cấp quyền nhé!`;
 const REWARD_TYPES = [
   { value:'mapFragment', label:'Mảnh Hải Đồ' },
   { value:'journalEntry', label:'Trang Nhật Ký' },
@@ -2201,7 +2263,9 @@ function buildRoutePath(mobile) {
 
 class Component extends DCLogic {
   state = (() => {
-    const user = loadUser();
+    let user = loadUser();
+    // Tài khoản lưu sẵn trên máy mà không có quyền → về màn đăng nhập (Firebase kiểm tra lại sau).
+    if (user && !isEmailAllowed(user.email, loadAllowlistCache())) user = null;
     const profile = loadProfile();
     let screen = 'auth';
     if (user && profile) screen = 'map';
@@ -2244,7 +2308,8 @@ class Component extends DCLogic {
       leaderboardEntries: [], leaderboardLoading: false, leaderboardFailed: false,
       pendingSentUids: [], incomingRequests: [], friendProfiles: [], friendsLoading: false,
       notebook: loadNotebook(), notebookExpandedId: null,
-      compassMsg: '', compassSpin: false
+      compassMsg: '', compassSpin: false,
+      accessDenied: '', allowEmails: loadAllowlistCache(), allowInput: '', allowMsg: '', allowErr: '', allowSaving: false
     };
   })();
 
@@ -2266,6 +2331,8 @@ class Component extends DCLogic {
       if (!window.dcSync) { setTimeout(trySubscribe, 200); return; }
       this._unsubAuth = window.dcSync.onAuthChanged(async (fbUser) => {
         if (!fbUser) return;
+        if (!(await checkLoginAllowed(fbUser.email))) { this.denyAccess(fbUser.email); return; }
+        this.setState({ allowEmails: loadAllowlistCache(), accessDenied: '' });
         saveUser(fbUser);
         const ownerUid = loadOwnerUid();
         const localIsUsable = !ownerUid || ownerUid === fbUser.uid;
@@ -2500,7 +2567,10 @@ class Component extends DCLogic {
     this.setState({ profile: newProfile, redeemInput: '', redeemError: '', redeemSuccess: reward, showUnlockAnim: true });
     this._unlockTimer = setTimeout(() => this.setState({ showUnlockAnim: false }), 2200);
   };
-  toggleAdminPanel = () => this.setState(s => ({ showAdminPanel: !s.showAdminPanel, adminCreateError: '', adminCreateSuccess: '' }));
+  toggleAdminPanel = () => {
+    this.setState(s => ({ showAdminPanel: !s.showAdminPanel, adminCreateError: '', adminCreateSuccess: '', allowErr: '', allowMsg: '' }));
+    if (window.dcSync) window.dcSync.fetchAllowlist().then(list => { saveAllowlistCache(list); this.setState({ allowEmails: list }); }).catch(e => console.error('[allowlist] tải thất bại', e));
+  };
   sendFriendRequest(uid) {
     return () => {
       const profile = this.state.profile;
@@ -2674,7 +2744,9 @@ class Component extends DCLogic {
 
   handleGoogleSignIn = () => {
     if (!window.dcSync) { console.error('Firebase chưa sẵn sàng, thử lại sau giây lát.'); return; }
+    this.setState({ accessDenied: '' });
     window.dcSync.signIn().then(async (fbUser) => {
+      if (!(await checkLoginAllowed(fbUser.email))) { this.denyAccess(fbUser.email); return; }
       saveUser(fbUser);
       const ownerUid = loadOwnerUid();
       const localIsUsable = !ownerUid || ownerUid === fbUser.uid;
@@ -2707,6 +2779,40 @@ class Component extends DCLogic {
       window.dcSync.touchOnline(fbUser.uid);
       this.setState({ user: fbUser, profile, progress, notebook, screen: profile ? 'map' : 'onboarding' }, () => this.syncIncomingRequests());
     }).catch((e) => console.error('Đăng nhập Google thất bại', e));
+  };
+  // Đăng xuất tài khoản không có quyền. Không xóa dữ liệu trên máy (của chủ máy, không phải của người bị chặn).
+  denyAccess = (email) => {
+    if (window.dcSync) window.dcSync.signOutUser();
+    try { localStorage.removeItem(USER_KEY); } catch (e) {}
+    this.setState({ user: null, screen: 'auth', accessDenied: ACCESS_DENIED_MSG(email) });
+  };
+  onAllowInputChange = (e) => this.setState({ allowInput: e.target.value, allowErr: '', allowMsg: '' });
+  addAllowedEmail = async () => {
+    const em = normEmail(this.state.allowInput);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { this.setState({ allowErr: 'Email chưa đúng, kiểm tra lại nhé.', allowMsg: '' }); return; }
+    if (isEmailAllowed(em, this.state.allowEmails)) { this.setState({ allowErr: 'Email này đã có quyền rồi.', allowMsg: '' }); return; }
+    await this.saveAllowedEmails(list => [...list, em], `Đã cấp quyền cho ${em}!`, { allowInput: '' });
+  };
+  removeAllowedEmail(email) {
+    return () => {
+      if (!window.confirm(`Bỏ quyền đăng nhập của ${email}?`)) return;
+      this.saveAllowedEmails(list => list.filter(x => normEmail(x) !== normEmail(email)), `Đã bỏ quyền của ${email}.`);
+    };
+  }
+  // Luôn đọc bản mới nhất trên Firestore trước khi ghi, để 2 admin sửa cùng lúc không đè mất email của nhau.
+  saveAllowedEmails = async (change, okMsg, extra) => {
+    if (!window.dcSync) { this.setState({ allowErr: 'Chưa kết nối được server, thử lại sau.' }); return; }
+    this.setState({ allowSaving: true, allowErr: '', allowMsg: '' });
+    try {
+      const latest = await window.dcSync.fetchAllowlist();
+      const next = Array.from(new Set(change(latest.map(normEmail))));
+      await window.dcSync.saveAllowlist(next);
+      saveAllowlistCache(next);
+      this.setState({ allowSaving: false, allowEmails: next, allowMsg: okMsg, ...(extra || {}) });
+    } catch (e) {
+      console.error('[allowlist] lưu thất bại', e);
+      this.setState({ allowSaving: false, allowErr: 'Lưu thất bại, thử lại sau.' });
+    }
   };
   handleSignOut = () => {
     if (window.dcSync) window.dcSync.signOutUser();
@@ -3292,7 +3398,13 @@ class Component extends DCLogic {
       }),
       isAdmin: !!(s.user && ADMIN_EMAILS.includes(s.user.email)),
       showAdminPanel: s.showAdminPanel, toggleAdminPanel: this.toggleAdminPanel,
-      adminPanelLabel: s.showAdminPanel ? '▲ Đóng bảng Admin' : '🛠 Tạo Mật Mã Mới (Admin)',
+      adminPanelLabel: s.showAdminPanel ? '▲ Đóng bảng Admin' : '🛠 Bảng Admin (mật mã · quyền đăng nhập)',
+      accessDenied: s.accessDenied,
+      adminEmailRows: ADMIN_EMAILS.map(email => ({ email })),
+      allowEmailRows: (s.allowEmails || []).filter(em => !isEmailAllowed(em, [])).map(email => ({ email, onRemove: this.removeAllowedEmail(email) })),
+      allowInput: s.allowInput, onAllowInputChange: this.onAllowInputChange, addAllowedEmail: this.addAllowedEmail,
+      allowErr: s.allowErr, allowMsg: s.allowMsg,
+      allowBtnLabel: s.allowSaving ? '⏳ Đang lưu...' : '➕ Cấp Quyền',
       adminCodeInput: s.adminCodeInput, onAdminCodeChange: this.onAdminCodeChange,
       adminNameInput: s.adminNameInput, onAdminNameChange: this.onAdminNameChange,
       adminEmojiInput: s.adminEmojiInput, onAdminEmojiChange: this.onAdminEmojiChange,
