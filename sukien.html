@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html>
 <head>
+<script src="khoa-dang-nhap.js"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sự Kiện Hải Trình — Đại Hải Trình Manten</title>
@@ -41,8 +42,8 @@
 <body>
 
 <script type="module">
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-  import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+  import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+  import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
   import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, arrayUnion, collection, query, orderBy, limit, getDocs } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
   const firebaseConfig = {
@@ -54,19 +55,38 @@
     appId: "1:30871212921:web:2788a345640d7c8e6715a8"
   };
 
-  const app = initializeApp(firebaseConfig);
+  const app = getApps().length ? getApp() : initializeApp(firebaseConfig); // khoa-dang-nhap.js có thể đã khởi tạo trước
   const auth = getAuth(app);
   const db = getFirestore(app);
   let currentUid = null;
+
+  // Khóa đăng nhập: dùng chung danh sách với trang chính (admin + email trong event_codes/_dhtm_allowlist,
+  // admin thêm/bớt ở Bảng Admin của DaiHaiTrinhManten.dc.html).
+  const ADMIN_EMAILS = ['phuongthuy.jp2016@gmail.com', 'queanh1021994@gmail.com'];
+  const normEmail = (e) => String(e || '').trim().toLowerCase();
+  async function isLoginAllowed(email) {
+    const em = normEmail(email);
+    if (!em) return false;
+    if (ADMIN_EMAILS.includes(em)) return true;
+    try {
+      const snap = await getDoc(doc(db, 'event_codes', '_dhtm_allowlist'));
+      return snap.exists() && (snap.data().emails || []).map(normEmail).includes(em);
+    } catch (e) { console.error('[skSync] không đọc được danh sách quyền', e); return false; }
+  }
 
   window.skSync = {
     currentUid: () => currentUid,
     signIn: async () => {
       const result = await signInWithPopup(auth, new GoogleAuthProvider());
+      if (!(await isLoginAllowed(result.user.email))) {
+        await signOut(auth); currentUid = null;
+        const err = new Error('not-allowed'); err.code = 'not-allowed'; err.email = result.user.email; throw err;
+      }
       currentUid = result.user.uid;
       return { uid: result.user.uid, name: result.user.displayName };
     },
-    onAuthChanged: (cb) => onAuthStateChanged(auth, (user) => {
+    onAuthChanged: (cb) => onAuthStateChanged(auth, async (user) => {
+      if (user && !(await isLoginAllowed(user.email))) { await signOut(auth); user = null; }
       currentUid = user ? user.uid : null;
       cb(user ? { uid: user.uid, name: user.displayName } : null);
     }),
@@ -568,9 +588,12 @@ function houseBadgeHtml(houseId, size) {
 function requireAuth(then) {
   if (!window.skSync) { formError = 'Chưa kết nối được server, thử lại sau.'; joinError = formError; render(); return; }
   if (window.skSync.currentUid()) { then(); return; }
-  window.skSync.signIn().then((u) => { currentUser = u; then(); }).catch(() => {
-    formError = 'Đăng nhập thất bại, thử lại sau.';
-    joinError = 'Đăng nhập thất bại, thử lại sau.';
+  window.skSync.signIn().then((u) => { currentUser = u; then(); }).catch((e) => {
+    const msg = (e && e.code === 'not-allowed')
+      ? `🔒 Tài khoản ${e.email || ''} chưa được cấp quyền vào Đại Hải Trình. Nhắn admin để được cấp quyền nhé!`
+      : 'Đăng nhập thất bại, thử lại sau.';
+    formError = msg;
+    joinError = msg;
     render();
   });
 }
