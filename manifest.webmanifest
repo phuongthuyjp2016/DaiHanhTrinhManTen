@@ -1,0 +1,38 @@
+{
+  "name": "Đại Hải Trình MANTEN N1",
+  "short_name": "MANTEN",
+  "description": "Hải trình luyện thi JLPT N1 — từ vựng, ngữ pháp, đọc hiểu, nghe.",
+  "lang": "vi",
+  "start_url": "./DaiHaiTrinhManten.dc.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1565d8",
+  "theme_color": "#1565d8",
+  "icons": [
+    {
+      "src": "./assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./assets/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
