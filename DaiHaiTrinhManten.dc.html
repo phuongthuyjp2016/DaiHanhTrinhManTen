@@ -205,8 +205,9 @@
     @keyframes treasureRing { 0%,100%{ opacity:.42; transform:translateX(-50%) scale(.96) } 50%{ opacity:.9; transform:translateX(-50%) scale(1.035) } }
     @keyframes treasureBadge { 0%,100%{ box-shadow:0 2px 5px rgba(0,0,0,.22), 0 0 0 0 rgba(255,210,90,.22) } 50%{ box-shadow:0 3px 8px rgba(0,0,0,.25), 0 0 12px 3px rgba(255,210,90,.65) } }
     @keyframes seaRouteGlow { 0%,100%{ opacity:.12 } 50%{ opacity:.28 } }
+    @keyframes islandAura { 0%,100%{ opacity:.18; transform:translateX(-50%) scale(.92) } 50%{ opacity:.42; transform:translateX(-50%) scale(1.06) } }
     @media (prefers-reduced-motion: reduce) {
-      .map-sparkle, .map-treasure-glow, .map-treasure-ring, .map-treasure-badge { animation-duration:.01ms !important; animation-iteration-count:1 !important; }
+      .map-sparkle, .map-island-glint, .map-island-glow, .map-island-ring, .map-treasure-glow, .map-treasure-ring, .map-treasure-badge { animation-duration:.01ms !important; animation-iteration-count:1 !important; }
       .map-route-glow { filter:none !important; animation:none !important; opacity:.18 !important; }
     }
     .treasure-grid { grid-template-columns: repeat(10,1fr); grid-auto-rows: 52px; }
@@ -462,8 +463,8 @@
                 <div class="map-treasure-ring" style="{{ isl.ringStyle }}"></div>
               </sc-if>
               <sc-if value="{{ isl.isNotTreasure }}" hint-placeholder-val="{{ true }}">
-                <div style="{{ isl.haloStyle }}"></div>
-                <div style="{{ isl.ringStyle }}"></div>
+                <div class="map-island-glow" style="{{ isl.haloStyle }}"></div>
+                <div class="map-island-ring" style="{{ isl.ringStyle }}"></div>
               </sc-if>
               <div class="map-treasure-badge" style="{{ isl.numBadgeStyle }}">{{ isl.chipNum }}</div>
               <div style="{{ isl.nameLabelStyle }}">{{ isl.name }}</div>
@@ -471,6 +472,9 @@
                 <sc-if value="{{ isl.hasArt }}" hint-placeholder-val="{{ false }}">
                 <div style="{{ isl.artBgStyle }}"></div>
                 </sc-if>
+                <sc-for list="{{ isl.mapGlints }}" as="glint" hint-placeholder-count="4">
+                  <div class="map-island-glint" aria-hidden="true" style="{{ glint.style }}">{{ glint.glyph }}</div>
+                </sc-for>
               </div>
               <sc-if value="{{ isl.completed }}" hint-placeholder-val="{{ false }}">
                 <div style="position:absolute; top:-8px; right:-6px; width:24px; height:24px; animation:sparkle 1.8s ease-in-out infinite;">
@@ -3014,6 +3018,14 @@ class Component extends DCLogic {
       const completed = p.completed.includes(i);
       const arcColor = ARC[isl.arc];
       const hov = s.hoverIsland === i;
+      const islandGlow = i === 5 ? 'rgba(126,211,255,.72)' : (i === 7 ? 'rgba(255,233,176,.66)' : (i === 10 ? 'rgba(192,153,255,.76)' : null));
+      const glintSpecs = i === 5 ? [[24,32,'✦','#d9f7ff',0,14],[72,24,'✧','#fff2c4',1.1,12],[82,61,'✦','#b9eaff',2.2,16],[31,72,'✧','#fff2c4',.6,11]]
+        : (i === 7 ? [[20,38,'✦','#fff2c4',.2,13],[76,28,'✧','#eaf6fb',1.5,12],[81,68,'✦','#ffe9b0',2.6,15]]
+        : (i === 10 ? [[18,39,'✦','#fff2c4',.4,14],[76,22,'✧','#e4ccff',1.7,12],[82,66,'✦','#ffe9b0',2.8,16],[28,76,'✧','#d9c2ff',.9,11]] : []));
+      const mapGlints = glintSpecs.map(([left, top, glyph, color, delay, size]) => ({
+        glyph,
+        style: { position:'absolute', left:left + '%', top:top + '%', zIndex:4, color, fontSize:size + 'px', lineHeight:1, textShadow:`0 0 5px ${color}, 0 0 12px ${islandGlow}`, pointerEvents:'none', animation:`seaSparkle ${2.8 + (delay % 2) * .4}s ease-in-out ${-delay}s infinite` }
+      }));
       const flipCard = islandPos(i, s.mobile).y > (s.mobile ? MOBILE_H : CANVAS_H) * 0.62;
       const visited = p.visited.includes(i) || !!isl.isTreasure;
       const showFog = !visited;
@@ -3033,13 +3045,14 @@ class Component extends DCLogic {
         menuNameStyle: { color:'#fff', fontWeight:700, fontSize:'13.5px', flex:'0 0 auto' },
         menuSkillStyle: { color:'#a9cfdd', fontSize:'11.5px', marginLeft:'auto', textAlign:'right', maxWidth:'44%', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' },
         menuCheckStyle: { color:'#7fe0a8', fontWeight:800, fontSize:'13px', opacity: completed ? 1 : 0 },
-        haloStyle: { position:'absolute', left:'50%', bottom: isl.isTreasure ? '-2px' : '6px', width: isl.isTreasure ? '340px' : '225px', height: isl.isTreasure ? '138px' : '63px', transform:'translateX(-50%) scale(' + (hov || isl.isTreasure ? 1 : .6) + ')', borderRadius:'50%', background:isl.isTreasure ? 'radial-gradient(ellipse, rgba(255,210,90,.72) 0%, rgba(255,233,176,.32) 34%, rgba(255,210,90,.12) 56%, transparent 74%)' : `radial-gradient(ellipse, ${arcColor}cc, transparent 70%)`, opacity:isl.isTreasure ? (hov ? .78 : .58) : (hov ? .85 : 0), animation:isl.isTreasure ? 'treasureAura 5s ease-in-out infinite' : 'none', transition:'opacity .3s, transform .4s cubic-bezier(.34,1.56,.64,1)', pointerEvents:'none', zIndex:0 },
-        ringStyle: { position:'absolute', left:'50%', bottom:isl.isTreasure ? '0px' : '0px', width:isl.isTreasure ? '302px' : '198px', height:isl.isTreasure ? '74px' : '54px', transform:'translateX(-50%)', borderRadius:'50%', border:isl.isTreasure ? '2px solid rgba(255,233,176,.92)' : `2px solid ${arcColor}`, boxShadow:isl.isTreasure ? '0 0 14px rgba(255,210,90,.68), inset 0 0 14px rgba(255,210,90,.22)' : 'none', opacity:isl.isTreasure ? .72 : (hov ? .9 : 0), animation:isl.isTreasure ? 'treasureRing 5.8s ease-in-out infinite' : (hov ? 'ripple 1.6s ease-out infinite' : 'none'), pointerEvents:'none', zIndex:0 },
+        haloStyle: { position:'absolute', left:'50%', bottom:isl.isTreasure ? '-2px' : '6px', width:isl.isTreasure ? '340px' : (islandGlow ? '260px' : '225px'), height:isl.isTreasure ? '138px' : (islandGlow ? '92px' : '63px'), transform:'translateX(-50%) scale(' + (hov || isl.isTreasure || islandGlow ? 1 : .6) + ')', borderRadius:'50%', background:isl.isTreasure ? 'radial-gradient(ellipse, rgba(255,210,90,.72) 0%, rgba(255,233,176,.32) 34%, rgba(255,210,90,.12) 56%, transparent 74%)' : (islandGlow ? `radial-gradient(ellipse, ${islandGlow} 0%, transparent 72%)` : `radial-gradient(ellipse, ${arcColor}cc, transparent 70%)`), opacity:isl.isTreasure ? (hov ? .78 : .58) : (islandGlow ? (hov ? .55 : .28) : (hov ? .85 : 0)), animation:isl.isTreasure ? 'treasureAura 5s ease-in-out infinite' : (islandGlow ? 'islandAura 6.2s ease-in-out infinite' : 'none'), transition:'opacity .3s, transform .4s cubic-bezier(.34,1.56,.64,1)', pointerEvents:'none', zIndex:0 },
+        ringStyle: { position:'absolute', left:'50%', bottom:'0px', width:isl.isTreasure ? '302px' : (islandGlow ? '230px' : '198px'), height:isl.isTreasure ? '74px' : '54px', transform:'translateX(-50%)', borderRadius:'50%', border:isl.isTreasure ? '2px solid rgba(255,233,176,.92)' : (islandGlow ? `1.5px solid ${islandGlow}` : `2px solid ${arcColor}`), boxShadow:isl.isTreasure ? '0 0 14px rgba(255,210,90,.68), inset 0 0 14px rgba(255,210,90,.22)' : (islandGlow ? `0 0 10px ${islandGlow}` : 'none'), opacity:isl.isTreasure ? .72 : (islandGlow ? .34 : (hov ? .9 : 0)), animation:isl.isTreasure ? 'treasureRing 5.8s ease-in-out infinite' : (islandGlow ? 'treasureRing 6.4s ease-in-out infinite' : (hov ? 'ripple 1.6s ease-out infinite' : 'none')), pointerEvents:'none', zIndex:0 },
         numBadgeStyle: { position:'absolute', zIndex:30, top:'-13px', left:'50%', transform: hov ? 'translateX(-50%) scale(1.22)' : 'translateX(-50%)', transition:'transform .28s cubic-bezier(.34,1.56,.64,1), box-shadow .28s', boxShadow: hov ? `0 0 0 4px ${arcColor}55, 0 4px 8px rgba(0,0,0,.3)` : (isl.isTreasure ? '0 2px 5px rgba(0,0,0,.22), 0 0 10px rgba(255,210,90,.55)' : '0 2px 4px rgba(0,0,0,.25)'), width:'27px', height:'27px', borderRadius:'50%', background:isl.isTreasure ? 'linear-gradient(180deg,#fff2c4,#ffd25a)' : '#fff', border:`2.5px solid ${isl.isTreasure ? '#fff2c4' : arcColor}`, color:'#3a2a18', fontSize:'13px', fontWeight:800, display:'flex', alignItems:'center', justifyContent:'center', animation:isl.isTreasure ? 'treasureBadge 4s ease-in-out infinite' : 'none', zIndex:4 },
         nameLabelStyle: { position:'relative', zIndex:30, marginTop:'16px', fontFamily:"'Baloo 2',sans-serif", fontWeight:800, color:(hov || isl.isTreasure) ? '#fff8dc' : '#fff', fontSize:(hov || isl.isTreasure) ? '16px' : '14.5px', letterSpacing:(hov || isl.isTreasure) ? '.4px' : '0', lineHeight:1.2, transition:'font-size .25s, color .25s, text-shadow .25s', textShadow:isl.isTreasure ? '0 2px 5px rgba(0,0,0,.64), 0 0 12px rgba(255,210,90,.95)' : (hov ? `0 2px 5px rgba(0,0,0,.6), 0 0 12px ${arcColor}` : '0 2px 4px rgba(0,0,0,.55), 0 0 2px rgba(0,0,0,.4)') },
         artSrc: ISLAND_ART[i], hasArt: !!ISLAND_ART[i],
         artBgStyle: bgOf(ISLAND_ART[i], { width:'100%', height:'100%', backgroundSize: ([3,4,9,10].includes(i) ? '80%' : (s.mobile && i === 11 ? '78%' : 'contain')), backgroundPosition:'50% 100%', pointerEvents:'none', animation: `bob ${(3.6 + ((i * 7) % 12) * 0.31).toFixed(2)}s ease-in-out ${(-(((i * 5) % 19) * 0.31)).toFixed(2)}s infinite` }),
-        artWrapStyle: { position:'relative', zIndex:1, width:'100%', height: isl.isTreasure ? '215px' : '186px', margin:'0 auto', transition:'filter .3s', filter: hov ? `drop-shadow(0 0 18px ${arcColor}) drop-shadow(0 0 8px rgba(255,255,255,.65)) drop-shadow(0 16px 16px rgba(3,40,70,.4)) saturate(1.15) brightness(1.06)` : (isl.isTreasure ? 'drop-shadow(0 0 17px rgba(255,210,90,.72)) drop-shadow(0 0 6px rgba(255,255,255,.58)) drop-shadow(0 10px 12px rgba(3,40,70,.35))' : (completed ? 'drop-shadow(0 0 14px rgba(255,226,120,.9)) drop-shadow(0 10px 12px rgba(3,40,70,.35))' : 'drop-shadow(0 10px 12px rgba(3,40,70,.35))')) },
+        artWrapStyle: { position:'relative', zIndex:1, width:'100%', height:isl.isTreasure ? '215px' : '186px', margin:'0 auto', transition:'filter .3s', filter:hov ? `drop-shadow(0 0 18px ${arcColor}) drop-shadow(0 0 8px rgba(255,255,255,.65)) drop-shadow(0 16px 16px rgba(3,40,70,.4)) saturate(1.15) brightness(1.06)` : (isl.isTreasure ? 'drop-shadow(0 0 17px rgba(255,210,90,.72)) drop-shadow(0 0 6px rgba(255,255,255,.58)) drop-shadow(0 10px 12px rgba(3,40,70,.35))' : (islandGlow ? `drop-shadow(0 0 13px ${islandGlow}) drop-shadow(0 10px 12px rgba(3,40,70,.35))` : (completed ? 'drop-shadow(0 0 14px rgba(255,226,120,.9)) drop-shadow(0 10px 12px rgba(3,40,70,.35))' : 'drop-shadow(0 10px 12px rgba(3,40,70,.35))'))),
+        mapGlints,
         artStyle: { width:'100%', height:'100%', objectFit:'contain', objectPosition:'50% 100%', pointerEvents:'none', animation: `bob ${(3.6 + ((i * 7) % 12) * 0.31).toFixed(2)}s ease-in-out ${(-(((i * 5) % 12) * 0.53)).toFixed(2)}s infinite` },
         blobStyle: { position:'relative', width: isl.isTreasure ? '112px' : '76px', height: isl.isTreasure ? '86px' : '56px', margin:'0 auto', borderRadius:'50% 50% 45% 45%/60% 60% 40% 40%', background: isl.isTreasure ? 'linear-gradient(180deg,#e8cf7a,#b98f2a)' : `linear-gradient(180deg,${isl.color},${isl.dark})`, boxShadow: completed ? '0 0 18px rgba(255,226,120,.85), 0 8px 14px rgba(0,0,0,.25)' : '0 8px 14px rgba(0,0,0,.25)', border: completed ? '3px solid #ffe9b0' : '3px solid rgba(255,255,255,.35)' },
         palmTrunk: { position:'absolute', left:'50%', top:'8px', width:'4px', height:'18px', background:'#5a3b22', transform:'translateX(-50%)', borderRadius:'2px' },
