@@ -259,8 +259,10 @@
     '.tk-card mark,.tk-flash{background:#ffe066;color:#8a1c00;font-weight:800;border-radius:3px;padding:0 1px}' +
     '.tk-empty{text-align:center;color:#7a5c3c;padding:28px 10px;font-size:14px}' +
     '.tk-more{display:block;margin:4px auto 10px;border:2px solid #5a3b22;background:#ffd25a;color:#5a3b22;font-weight:700;border-radius:10px;padding:8px 18px;cursor:pointer}' +
-    '.tk-hub{position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:2147483639;width:min(440px,calc(100% - 24px))}' +
-    '.tk-hub button{width:100%;display:flex;align-items:center;gap:10px;font-size:15px;padding:10px 16px;border:2px solid #5a3b22;border-radius:999px;background:rgba(255,250,240,.96);color:#7a5c3c;cursor:text;box-shadow:0 3px 0 #5a3b22,0 6px 16px rgba(0,0,0,.2);text-align:left;font-family:"Be Vietnam Pro","Segoe UI",sans-serif}' +
+    /* thanh tra ở trang bản đồ: nằm trong dòng trang (không đè lên nút ← Bản Đồ), gọn cho điện thoại */
+    '.tk-hub{position:relative;z-index:5;display:flex;justify-content:center;padding:max(8px,env(safe-area-inset-top)) 12px 4px;pointer-events:none}' +
+    '.tk-hub button{pointer-events:auto;width:min(360px,100%);display:flex;align-items:center;gap:8px;font-size:13.5px;line-height:1.3;padding:6px 14px;border:2px solid #5a3b22;border-radius:999px;background:rgba(255,250,240,.96);color:#7a5c3c;cursor:text;box-shadow:0 2px 0 #5a3b22,0 4px 10px rgba(0,0,0,.18);text-align:left;font-family:"Be Vietnam Pro","Segoe UI",sans-serif;white-space:nowrap;overflow:hidden}' +
+    '.tk-hub button span{overflow:hidden;text-overflow:ellipsis}' +
     '.tk-hub b{color:#5a3b22}' +
     '@keyframes tkflash{0%,60%{background:#ffe066}100%{background:transparent}}.tk-flash{animation:tkflash 3.5s ease-out forwards}' +
     '.tk-target{outline:4px solid #ffca28!important;outline-offset:3px;transition:outline-color 2s}';
@@ -320,8 +322,75 @@
     list.innerHTML = h;
     if (shown === 40) list.scrollTop = 0;
   }
-  function card(i, Q) {
-    var r = D.recs[i], pg = D.pages[r[0]];
+  /* Tra bằng tiếng Việt / kana / romaji → tìm chữ Nhật đi kèm trong chính thẻ đó để tô cả chữ Nhật.
+     - 「克服（こくふく）」: cách đọc khớp → tô 克服
+     - dòng ngắn có chữ Nhật cạnh nghĩa khớp: 「khắc phục, vượt qua / 克服する」→ tô 克服
+     - trường Nghĩa / Đọc khớp → lấy chữ ở trường「Từ」ngay trước nó */
+  var JPRUN = /[一-鿿々〆ヵヶぁ-ゖァ-ヺー〜～]+/g;
+  function cardQuery(r, Q) {
+    var kana = Q.jp.filter(function (t) { return /^[ぁ-ゖー]+$/.test(t); });
+    if (!Q.vi && !kana.length) return Q;                       // tra bằng kanji: đã tô đúng chữ
+    var ex = {}, n = 0;
+    function add(t, single) {
+      t = norm(String(t || '').split('\n')[0]).trim().replace(/^[〜～]/, '').replace(/[（(][^）)]*[）)]/g, '');
+      if (!t || !JP.test(t) || /[\sa-z]/.test(t)) return;
+      var k = KANJI.test(t);
+      if (k && t.length >= 3 && /[にな]$/.test(t)) t = t.slice(0, -1);        // 丁寧に → 丁寧
+      if (t.length < 2 && !(single && k)) return;
+      if (!k && t.length < 3) return;
+      if (t.length > 8 || (!single && /[をにがはでへもの]$/.test(t))) return;
+      if (Q.jp.indexOf(t) < 0 && !ex[t]) { ex[t] = 1; n++; }
+      if (k && /する$/.test(t) && t.length > 3) add(t.slice(0, -2), single);   // 克服する → 克服
+      else if (k && /[ぁ-ゖ]$/.test(t) && t.length >= 3 && !KANJI.test(t.slice(-1))) { var st = t.slice(0, -1); if (KANJI.test(st) && !ex[st] && Q.jp.indexOf(st) < 0) { ex[st] = 1; n++; } } // 乗り越える → 乗り越え
+    }
+    function readHit(rd) {
+      rd = norm(rd).replace(/[・\s]/g, '');
+      if (!rd) return false;
+      for (var k = 0; k < kana.length; k++) if (rd === kana[k] || (kana[k].length >= 3 && rd.indexOf(kana[k]) === 0)) return true;
+      return !!(Q.ro && Q.ro.length >= 4 && /^[ぁ-ゖー]+$/.test(rd) && romaNorm(kanaToRomaji(rd)).indexOf(Q.ro) === 0);
+    }
+    function viHit(L) {
+      if (!Q.vi) return false;
+      var t = norm(L);
+      return Q.viDia ? findVi(t, Q.viq) >= 0 : findVi(noDia(t), Q.vi) >= 0;
+    }
+    var all = [r[2] || '', r[3] || '', r[4] || ''];
+    r[5].forEach(function (f) { all.push(f[1] || ''); });
+    // 1) chữ（cách đọc）
+    var RE = /([一-鿿々〆ヵヶぁ-ゖァ-ヺー〜～]+)[（(]([ぁ-ゖァ-ヺー・]+)[）)]/g;
+    all.forEach(function (s) { var m; RE.lastIndex = 0; while ((m = RE.exec(s))) if (KANJI.test(m[1]) && readHit(m[2])) add(m[1], true); });
+    // 2) dòng ngắn: nghĩa tiếng Việt khớp + chữ Nhật cùng dòng
+    if (Q.vi) all.forEach(function (s) {
+      s.split('\n').forEach(function (L) {
+        if (L.length > 90 || !viHit(L)) return;
+        var toks = L.replace(/[（(][ぁ-ゖァ-ヺー・]+[）)]/g, '').match(JPRUN) || [];
+        if (toks.length > 4) return;
+        toks.forEach(function (t) { if (t.length <= 6) add(t, false); });
+      });
+    });
+    // 2b) dòng nghĩa của thẻ là nghĩa ngắn của chính từ tiêu đề (không phải câu dịch) → tô từ tiêu đề
+    if (Q.vi && r[2] && r[4] && r[4].length <= 60 && !/[.!?。]\s*$/.test(r[4]) && !JP.test(r[4]) && viHit(r[4]))
+      add(String(r[2]).replace(/[（(].*$/, ''), true);
+    // 3) trường Nghĩa / Đọc khớp → chữ ở trường Từ phía trước
+    var F = r[5];
+    for (var k = 0; k < F.length; k++) {
+      var lb = F[k][0] || '', v = String(F[k][1] || '').trim();
+      var hit = (/^Nghĩa/.test(lb) && !JP.test(v) && viHit(v)) || (/^Đọc/.test(lb) && !/\n/.test(v) && readHit(v));
+      if (!hit) continue;
+      if (k > 0 && F[k - 1][0] === 'Câu' && String(F[k - 1][1]).trim().length <= 6) { add(F[k - 1][1], false); continue; }
+      for (var b = k - 1; b >= 0 && b >= k - 5; b--) {
+        var lb2 = F[b][0] || '';
+        if (/^Từ/.test(lb2)) { add(F[b][1], true); break; }
+        if (lb2 === 'Nghĩa' || lb2 === 'Câu') break;
+      }
+    }
+    if (!n) return Q;
+    var C = {}; for (var key in Q) C[key] = Q[key];
+    C.jp = Q.jp.concat(Object.keys(ex));
+    return C;
+  }
+  function card(i, Q0) {
+    var r = D.recs[i], pg = D.pages[r[0]], Q = cardQuery(r, Q0);
     var h = '<div class="tk-card" data-i="' + i + '"><div class="tk-meta"><span class="tk-isl">' + islName(pg[1]) + '</span><span class="tk-pg">' + esc(pg[2]) + '</span><span>' + esc(r[1]) + '</span><span class="tk-go">Mở bài →</span></div>';
     if (r[2]) h += '<div class="tk-head">' + hl(r[2], ranges(r[2], Q)) + '</div>';
     if (r[3]) {
@@ -329,14 +398,19 @@
       h += '<div class="tk-main">' + (r[3].length > 220 && mr.length ? snippet(r[3], Q, 2) : hl(r[3], mr)) + '</div>';
     }
     if (r[4]) h += '<div class="tk-vi">' + (r[4].length > 220 ? snippet(r[4], Q, 1) || esc(r[4].slice(0, 200) + '…') : hl(r[4], ranges(r[4], Q))) + '</div>';
-    var nf = 0;
-    for (var k = 0; k < r[5].length && nf < 4; k++) {
-      var f = r[5][k], sn = snippet(f[1], Q, 3);
-      if (!sn) continue;
-      // bỏ trường trùng nội dung với dòng chính
-      if (f[1] === r[3] || f[1] === r[4] || r[2].indexOf(f[1]) === 0) continue;
-      h += '<div class="tk-f"><span class="tk-fl">' + esc(f[0]) + '</span>' + sn + '</div>'; nf++;
+    // trường khớp chữ đã gõ (tối đa 4); còn chỗ thì thêm 1 trường chỉ khớp chữ Nhật đi kèm (vd「Từ 克服」)
+    var pick = [], extra = -1;
+    for (var k = 0; k < r[5].length; k++) {
+      var f = r[5][k];
+      if (f[1] === r[3] || f[1] === r[4] || r[2].indexOf(f[1]) === 0) continue; // bỏ trường trùng dòng chính
+      if (ranges(f[1], Q0).length) { if (pick.length < 4) pick.push(k); }
+      else if (Q !== Q0 && extra < 0 && ranges(f[1], Q).length) extra = k;
     }
+    if (extra >= 0 && pick.length < 3) { pick.push(extra); pick.sort(function (a, b) { return a - b; }); }
+    pick.forEach(function (k) {
+      var f = r[5][k], sn = snippet(f[1], Q, 3);
+      if (sn) h += '<div class="tk-f"><span class="tk-fl">' + esc(f[0]) + '</span>' + sn + '</div>';
+    });
     return h + '</div>';
   }
 
