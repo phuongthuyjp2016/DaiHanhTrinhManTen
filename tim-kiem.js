@@ -317,7 +317,8 @@
     var arr = filt === 'all' ? res : res.filter(function (x) { return String(D.pages[D.recs[x.i][0]][1]) === filt; });
     if (!arr.length) { list.innerHTML = '<div class="tk-empty">Không thấy「' + esc(Q.raw) + '」trong bài nào. Thử gõ cách khác (kanji / kana / nghĩa tiếng Việt).</div>'; return; }
     var h = '';
-    arr.slice(0, shown).forEach(function (x) { h += card(x.i, Q); });
+    if (last.G == null) last.G = globalTerms(res, Q);
+    arr.slice(0, shown).forEach(function (x) { h += card(x.i, Q, last.G); });
     if (arr.length > shown) h += '<button class="tk-more">Xem thêm (' + (arr.length - shown) + ' kết quả nữa)</button>';
     list.innerHTML = h;
     if (shown === 40) list.scrollTop = 0;
@@ -327,70 +328,96 @@
      - dòng ngắn có chữ Nhật cạnh nghĩa khớp: 「khắc phục, vượt qua / 克服する」→ tô 克服
      - trường Nghĩa / Đọc khớp → lấy chữ ở trường「Từ」ngay trước nó */
   var JPRUN = /[一-鿿々〆ヵヶぁ-ゖァ-ヺー〜～]+/g;
-  function cardQuery(r, Q) {
+  function cardQuery(r, Q, G) {
     var kana = Q.jp.filter(function (t) { return /^[ぁ-ゖー]+$/.test(t); });
     if (!Q.vi && !kana.length) return Q;                       // tra bằng kanji: đã tô đúng chữ
     var ex = {}, n = 0;
-    function add(t, single) {
+    (G || []).forEach(function (t) { if (Q.jp.indexOf(t) < 0 && !ex[t]) { ex[t] = 1; n++; } });
+    var strong = {};                                            // liên kết chắc chắn → dùng cho cả các thẻ khác
+    function add(t, single, sure) {
       t = norm(String(t || '').split('\n')[0]).trim().replace(/^[〜～]/, '').replace(/[（(][^）)]*[）)]/g, '');
       if (!t || !JP.test(t) || /[\sa-z]/.test(t)) return;
       var k = KANJI.test(t);
       if (k && t.length >= 3 && /[にな]$/.test(t)) t = t.slice(0, -1);        // 丁寧に → 丁寧
       if (t.length < 2 && !(single && k)) return;
       if (!k && t.length < 3) return;
-      if (t.length > 8 || (!single && /[をにがはでへもの]$/.test(t))) return;
+      if (t.length > 8 || (!single && /[をにがはでへもの]$/.test(t)) || /^[をにがはでへもとの]/.test(t)) return;
       if (Q.jp.indexOf(t) < 0 && !ex[t]) { ex[t] = 1; n++; }
-      if (k && /する$/.test(t) && t.length > 3) add(t.slice(0, -2), single);   // 克服する → 克服
-      else if (k && /[ぁ-ゖ]$/.test(t) && t.length >= 3 && !KANJI.test(t.slice(-1))) { var st = t.slice(0, -1); if (KANJI.test(st) && !ex[st] && Q.jp.indexOf(st) < 0) { ex[st] = 1; n++; } } // 乗り越える → 乗り越え
+      if (sure) strong[t] = 1;
+      if (k && /する$/.test(t) && t.length > 3) add(t.slice(0, -2), single, sure);   // 克服する → 克服
+      else if (k && /[ぁ-ゖ]$/.test(t) && t.length >= 3 && !KANJI.test(t.slice(-1))) { var st = t.slice(0, -1); if (KANJI.test(st) && !ex[st] && Q.jp.indexOf(st) < 0) { ex[st] = 1; n++; if (sure) strong[st] = 1; } } // 乗り越える → 乗り越え
     }
     function readHit(rd) {
       rd = norm(rd).replace(/[・\s]/g, '');
       if (!rd) return false;
       for (var k = 0; k < kana.length; k++) if (rd === kana[k] || (kana[k].length >= 3 && rd.indexOf(kana[k]) === 0)) return true;
-      return !!(Q.ro && Q.ro.length >= 4 && /^[ぁ-ゖー]+$/.test(rd) && romaNorm(kanaToRomaji(rd)).indexOf(Q.ro) === 0);
+      return !!(Q.ro && Q.ro.length >= 3 && /^[ぁ-ゖー]+$/.test(rd) && romaNorm(kanaToRomaji(rd)) === Q.ro);
     }
-    function viHit(L) {
+    function viHit(L) {                                         // khớp trọn từ (ý chí ≠ ý chính)
       if (!Q.vi) return false;
-      var t = norm(L);
-      return Q.viDia ? findVi(t, Q.viq) >= 0 : findVi(noDia(t), Q.vi) >= 0;
+      var t = norm(L), hay = Q.viDia ? t : noDia(t), nd = Q.viDia ? Q.viq : Q.vi, i = hay.indexOf(nd);
+      while (i >= 0) {
+        if (isWordStart(hay, i) && !/[a-z0-9à-ỹđ]/i.test(hay[i + nd.length] || '')) return true;
+        i = hay.indexOf(nd, i + 1);
+      }
+      return false;
     }
     var all = [r[2] || '', r[3] || '', r[4] || ''];
     r[5].forEach(function (f) { all.push(f[1] || ''); });
     // 1) chữ（cách đọc）
     var RE = /([一-鿿々〆ヵヶぁ-ゖァ-ヺー〜～]+)[（(]([ぁ-ゖァ-ヺー・]+)[）)]/g;
-    all.forEach(function (s) { var m; RE.lastIndex = 0; while ((m = RE.exec(s))) if (KANJI.test(m[1]) && readHit(m[2])) add(m[1], true); });
+    all.forEach(function (s) { var m; RE.lastIndex = 0; while ((m = RE.exec(s))) if (KANJI.test(m[1]) && readHit(m[2])) add(m[1], true, true); });
     // 2) dòng ngắn: nghĩa tiếng Việt khớp + chữ Nhật cùng dòng
     if (Q.vi) all.forEach(function (s) {
       s.split('\n').forEach(function (L) {
         if (L.length > 90 || !viHit(L)) return;
-        var toks = L.replace(/[（(][ぁ-ゖァ-ヺー・]+[）)]/g, '').match(JPRUN) || [];
+        var L2 = L.replace(/[（(][ぁ-ゖァ-ヺー・]+[）)]/g, ''), toks = [], m2;
+        JPRUN.lastIndex = 0;
+        while ((m2 = JPRUN.exec(L2))) {                            // bỏ các chữ trong danh sách 「家族・生活」
+          if (L2[m2.index - 1] === '・' || L2[m2.index + m2[0].length] === '・') continue;
+          toks.push(m2[0]);
+        }
         if (toks.length > 4) return;
-        toks.forEach(function (t) { if (t.length <= 6) add(t, false); });
+        toks.forEach(function (t) { if (t.length <= 6) add(t, false, toks.length === 1); });
       });
     });
     // 2b) dòng nghĩa của thẻ là nghĩa ngắn của chính từ tiêu đề (không phải câu dịch) → tô từ tiêu đề
     if (Q.vi && r[2] && r[4] && r[4].length <= 60 && !/[.!?。]\s*$/.test(r[4]) && !JP.test(r[4]) && viHit(r[4]))
-      add(String(r[2]).replace(/[（(].*$/, ''), true);
+      add(String(r[2]).replace(/[（(].*$/, ''), true, true);
     // 3) trường Nghĩa / Đọc khớp → chữ ở trường Từ phía trước
     var F = r[5];
     for (var k = 0; k < F.length; k++) {
       var lb = F[k][0] || '', v = String(F[k][1] || '').trim();
       var hit = (/^Nghĩa/.test(lb) && !JP.test(v) && viHit(v)) || (/^Đọc/.test(lb) && !/\n/.test(v) && readHit(v));
       if (!hit) continue;
-      if (k > 0 && F[k - 1][0] === 'Câu' && String(F[k - 1][1]).trim().length <= 6) { add(F[k - 1][1], false); continue; }
+      if (k > 0 && F[k - 1][0] === 'Câu' && String(F[k - 1][1]).trim().length <= 6) { add(F[k - 1][1], false, true); continue; }
       for (var b = k - 1; b >= 0 && b >= k - 5; b--) {
         var lb2 = F[b][0] || '';
-        if (/^Từ/.test(lb2)) { add(F[b][1], true); break; }
+        if (/^Từ/.test(lb2)) { add(F[b][1], true, true); break; }
         if (lb2 === 'Nghĩa' || lb2 === 'Câu') break;
       }
     }
     if (!n) return Q;
     var C = {}; for (var key in Q) C[key] = Q[key];
     C.jp = Q.jp.concat(Object.keys(ex));
+    C.strong = Object.keys(strong);
     return C;
   }
-  function card(i, Q0) {
-    var r = D.recs[i], pg = D.pages[r[0]], Q = cardQuery(r, Q0);
+  // chữ Nhật học được từ các thẻ khác trong cùng kết quả (vd thẻ 克服 cho biết khắc phục = 克服)
+  // → tô luôn 克服 trong câu đề của các thẻ còn lại. Bỏ chữ Hán đơn lẻ để khỏi tô tràn lan.
+  function globalTerms(res, Q) {
+    var kana = Q.jp.some(function (t) { return /^[ぁ-ゖー]+$/.test(t); });
+    if (!Q.vi && !kana) return [];
+    var seen = {}, out = [];
+    res.slice(0, 300).forEach(function (x) {
+      var C = cardQuery(D.recs[x.i], Q);
+      if (C === Q) return;
+      (C.strong || []).forEach(function (t) { if (t.length >= 2 && !seen[t]) { seen[t] = 1; out.push(t); } });
+    });
+    return out;
+  }
+  function card(i, Q0, G) {
+    var r = D.recs[i], pg = D.pages[r[0]], Qown = cardQuery(r, Q0), Q = (G && G.length) ? cardQuery(r, Q0, G) : Qown;
     var h = '<div class="tk-card" data-i="' + i + '"><div class="tk-meta"><span class="tk-isl">' + islName(pg[1]) + '</span><span class="tk-pg">' + esc(pg[2]) + '</span><span>' + esc(r[1]) + '</span><span class="tk-go">Mở bài →</span></div>';
     if (r[2]) h += '<div class="tk-head">' + hl(r[2], ranges(r[2], Q)) + '</div>';
     if (r[3]) {
@@ -404,7 +431,7 @@
       var f = r[5][k];
       if (f[1] === r[3] || f[1] === r[4] || r[2].indexOf(f[1]) === 0) continue; // bỏ trường trùng dòng chính
       if (ranges(f[1], Q0).length) { if (pick.length < 4) pick.push(k); }
-      else if (Q !== Q0 && extra < 0 && ranges(f[1], Q).length) extra = k;
+      else if (Qown !== Q0 && extra < 0 && ranges(f[1], Qown).length) extra = k;
     }
     if (extra >= 0 && pick.length < 3) { pick.push(extra); pick.sort(function (a, b) { return a - b; }); }
     pick.forEach(function (k) {
